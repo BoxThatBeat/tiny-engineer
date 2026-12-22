@@ -64,6 +64,10 @@ void bopStop() {
   g_motion.stop();
 }
 
+bool bopReplacesWaiting(uint32_t nowMs) {
+  return g_motion.wanted(nowMs) && jointsAreFree();
+}
+
 void bopOnIdleStart() {
   g_motion.rest();
   forgetDrivenJoints();

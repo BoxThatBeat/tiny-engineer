@@ -4,6 +4,7 @@
 #include "animation.h"
 #include "animation/abort.h"
 #include "animation/attention.h"
+#include "animation/bop.h"
 #include "animation/error.h"
 #include "animation/registry.h"
 #include "animation/util.h"
@@ -107,6 +108,11 @@ bool animationHoldElapsed() {
 }  // namespace
 
 void setAnimation(AnimationId id) {
+  // Music is playing: the robot bops on the idle pose instead of waiting.
+  if (id == AnimationId::Waiting && bopReplacesWaiting(millis())) {
+    id = AnimationId::None;
+  }
+
   if (id == g_animation) {
     g_hasPendingAnimation = false;
     // Re-requesting the same continuous anim refreshes continuous_timeout
@@ -195,6 +201,11 @@ void updateAnimation() {
 
   if (g_hasPendingAnimation && animationHoldElapsed()) {
     applyAnimation(g_pendingAnimation, now);
+  }
+
+  // Music started while the robot waits: go to the idle pose and bop there.
+  if (g_animation == AnimationId::Waiting && bopReplacesWaiting(now)) {
+    setAnimation(AnimationId::None);
   }
 
   if (animationIsContinuous(g_animation)) {
