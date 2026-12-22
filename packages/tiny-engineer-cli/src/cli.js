@@ -3,6 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DEFAULT_URL, loadDotEnv } from "./config/env.js";
+import { runBop } from "./commands/bop.js";
 import { runExt } from "./commands/ext.js";
 import {
   runHealth,
@@ -60,6 +61,7 @@ Commands:
   ext <id> …              Extension APIs (lcd1602 text/brightness)
   test <name>             Run hardware test (audio|bell|screen|movement|led)
   servo <index> <angle>   Move one servo (degrees)
+  bop <bpm>|stop|--stdin  Nod the head to a beat while idle (USB serial only)
   park                    Center servos and hold PWM (flash-safe)
   health                  Fetch health JSON/summary
   reset [--yes]           Factory-reset device (confirm or --yes)
@@ -379,6 +381,9 @@ export async function run(argv) {
       return;
     case "servo":
       await runServo(out, rest, global.quiet);
+      return;
+    case "bop":
+      await runBop(out, rest);
       return;
     case "park":
       await runPark(out, rest, global.quiet);
