@@ -30,7 +30,7 @@ Cold `npx` can be slow: `setup` writes hook **`timeout` ≥ 30**. Prefer registr
 
 Full flag list: `tiny-engineer --help` and `tiny-engineer daemon --help`.
 
-`bop <bpm>` nods the head to a beat while the robot is idle (USB serial only). `bop --stdin` takes a beat per line from a program that follows the music. Fields and rules: [head bop](https://github.com/jamro/tiny-engineer/blob/main/docs/serial.md#head-bop-bop-bopstop).
+`bop <bpm>` nods the head to a beat while the robot is idle (USB serial only); `--sway` adds a neck sway and `--drum` drumming hands. `bop --stdin` takes a beat per line from a program that follows the music. Fields and rules: [head bop](https://github.com/jamro/tiny-engineer/blob/main/docs/serial.md#head-bop-bop-bopstop).
 
 `play clip.wav` also sends `clip.cues` (when it is next to the WAV) as timed voice cues: moves, eye cues and pose changes. `--cues <file>` picks another file, `--no-cues` sends the WAV as it is (cues already inside the WAV still play). Format: [voice cues](https://github.com/jamro/tiny-engineer/blob/main/docs/api.md#voice-cues). After an update, `tiny-engineer daemon restart` so serial play uses the new daemon.
 

@@ -40,10 +40,10 @@ test("nextBeatMs stays inside one beat for a period that is not whole ms", () =>
 
 test("parseBopLine reads a beat and fills the default depth", () => {
   assert.deepEqual(parseBopLine('{"bpm":120,"beat_at":5000}'), {
-    command: { stop: false, bpm: 120, beatAt: 5000, depth: BOP_DEFAULT_DEPTH },
+    command: { stop: false, bpm: 120, beatAt: 5000, depth: BOP_DEFAULT_DEPTH, sway: 0, drum: 0 },
   });
-  assert.deepEqual(parseBopLine('{"bpm":96.5,"beat_at":5000,"depth":0.3}'), {
-    command: { stop: false, bpm: 96.5, beatAt: 5000, depth: 0.3 },
+  assert.deepEqual(parseBopLine('{"bpm":96.5,"beat_at":5000,"depth":0.3,"sway":0.2,"drum":0.1}'), {
+    command: { stop: false, bpm: 96.5, beatAt: 5000, depth: 0.3, sway: 0.2, drum: 0.1 },
   });
   assert.deepEqual(parseBopLine('{"stop":true}'), { command: { stop: true } });
 });
@@ -54,6 +54,8 @@ test("parseBopLine refuses bad lines", () => {
   assert.match(String(parseBopLine('{"bpm":10,"beat_at":1}').error), /bpm must be/);
   assert.match(String(parseBopLine('{"bpm":"120","beat_at":1}').error), /bpm must be/);
   assert.match(String(parseBopLine('{"bpm":120,"beat_at":1,"depth":2}').error), /depth must be/);
+  assert.match(String(parseBopLine('{"bpm":120,"beat_at":1,"sway":-1}').error), /sway must be/);
+  assert.match(String(parseBopLine('{"bpm":120,"beat_at":1,"drum":"x"}').error), /drum must be/);
   assert.match(String(parseBopLine('{"bpm":120}').error), /beat_at/);
 });
 
@@ -62,7 +64,13 @@ test("parseBopArgs reads bpm, depth and next beat", () => {
   assert.equal(opts.error, undefined);
   assert.equal(opts.bpm, 120);
   assert.equal(opts.depth, 0.2);
+  assert.equal(opts.sway, 0);
+  assert.equal(opts.drum, 0);
   assert.equal(opts.nextBeat, 250);
+  const more = parseBopArgs(["96", "--sway=0.3", "--drum", "0.1"]);
+  assert.equal(more.error, undefined);
+  assert.equal(more.sway, 0.3);
+  assert.equal(more.drum, 0.1);
   assert.equal(opts.port, "/dev/ttyACM0");
   assert.equal(parseBopArgs(["stop"]).stop, true);
   assert.equal(parseBopArgs(["--stdin"]).stdin, true);
@@ -74,6 +82,8 @@ test("parseBopArgs refuses bad input", () => {
   assert.match(String(parseBopArgs(["fast"]).error), /bpm must be/);
   assert.match(String(parseBopArgs(["120", "--depth", "1.5"]).error), /depth must be/);
   assert.match(String(parseBopArgs(["120", "--depth"]).error), /--depth requires a number/);
+  assert.match(String(parseBopArgs(["120", "--sway", "2"]).error), /sway must be/);
+  assert.match(String(parseBopArgs(["120", "--drum=lots"]).error), /--drum requires a number/);
   assert.match(String(parseBopArgs(["120", "--next-beat-ms", "-5"]).error), /next-beat-ms/);
   assert.match(String(parseBopArgs(["120", "--transport", "http"]).error), /serial only/);
   assert.match(String(parseBopArgs(["120", "--url", "http://robot"]).error), /serial only/);
@@ -88,10 +98,14 @@ test("sendBop works out the next beat when it sends", async () => {
     sent.push([op, fields]);
     return { ok: true };
   };
-  await sendBop({ stop: false, bpm: 120, beatAt: 10_000, depth: 0.2 }, send, () => 10_100);
+  await sendBop(
+    { stop: false, bpm: 120, beatAt: 10_000, depth: 0.2, sway: 0.3, drum: 0 },
+    send,
+    () => 10_100,
+  );
   await sendBop({ stop: true }, send);
   assert.deepEqual(sent, [
-    ["bop", { bpm: 120, next_beat_ms: 400, depth: 0.2 }],
+    ["bop", { bpm: 120, next_beat_ms: 400, depth: 0.2, sway: 0.3, drum: 0 }],
     ["bop.stop", {}],
   ]);
 });

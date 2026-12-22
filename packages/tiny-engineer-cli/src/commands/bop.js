@@ -12,16 +12,23 @@ const ROBOT_TIMEOUT_MS = 1000;
 /** Bound on one whole request, so a missing robot does not stall the sender. */
 const REQUEST_TIMEOUT_MS = 3000;
 
-const HELP = `Usage: tiny-engineer bop <bpm> [--depth <0..1>] [--next-beat-ms <ms>]
+const HELP = `Usage: tiny-engineer bop <bpm> [--depth <0..1>] [--sway <0..1>] [--drum <0..1>]
+                         [--next-beat-ms <ms>]
        tiny-engineer bop stop
        tiny-engineer bop --stdin
 
 Nod the head to a beat. The nod shows only while the robot is awake on the
-idle pose (animation none); other animations keep the head. USB serial only.
+idle pose (animation none); other animations keep the joints. USB serial only.
 
   <bpm>                 ${BOP_MIN_BPM}-${BOP_MAX_BPM} beats per minute
-  --depth <0..1>        Share of the way from rest to the head's lower limit
-                        (default ${BOP_DEFAULT_DEPTH})
+  --depth <0..1>        Nod: share of the way from rest to the head's lower
+                        limit (default ${BOP_DEFAULT_DEPTH})
+  --sway <0..1>         Also turn the neck: one side, middle, other side,
+                        middle, a beat each. Share of the way from the middle
+                        to the neck's limit (default 0 = no sway)
+  --drum <0..1>         Also drum on the desk, left hand then right hand, a
+                        beat each. Share of the hand's range it lifts
+                        (default 0 = no drumming)
   --next-beat-ms <ms>   Time from now to a beat (default 0)
   --port <path>         Serial port
 
@@ -29,10 +36,10 @@ The robot stops nodding 3 s after the last request, so repeat it about once a
 second while the music plays. bop stop ends it sooner.
 
 --stdin reads one JSON object per line and prints one reply line for each:
-  {"bpm":120,"beat_at":1766354400123,"depth":0.15}
+  {"bpm":120,"beat_at":1766354400123,"depth":0.15,"sway":0.25,"drum":0}
   {"stop":true}
 beat_at is the wall-clock time of any beat (ms since the Unix epoch, past or
-future). A line that arrives while a request is on its way replaces an older
+future). depth, sway and drum are optional. A line that arrives while a request is on its way replaces an older
 line still waiting.
 `;
 
@@ -55,11 +62,20 @@ function bpmError(bpm) {
 }
 
 /**
- * @param {number} depth
+ * @param {"depth" | "sway" | "drum"} name
+ * @param {number} amount
  * @returns {string | null}
  */
-function depthError(depth) {
-  return isNumber(depth) && depth >= 0 && depth <= 1 ? null : "depth must be 0-1";
+function amountError(name, amount) {
+  return isNumber(amount) && amount >= 0 && amount <= 1 ? null : `${name} must be 0-1`;
+}
+
+/**
+ * @param {{ depth: number, sway: number, drum: number }} amounts
+ * @returns {string | null}
+ */
+function amountsError({ depth, sway, drum }) {
+  return amountError("depth", depth) ?? amountError("sway", sway) ?? amountError("drum", drum);
 }
 
 /**
@@ -76,7 +92,14 @@ export function nextBeatMs(beatAtMs, bpm, nowMs) {
 }
 
 /**
- * @typedef {{ stop: true } | { stop: false, bpm: number, beatAt: number, depth: number }} BopCommand
+ * @typedef {{ stop: true } | {
+ *   stop: false,
+ *   bpm: number,
+ *   beatAt: number,
+ *   depth: number,
+ *   sway: number,
+ *   drum: number,
+ * }} BopCommand
  */
 
 /**
@@ -99,11 +122,15 @@ export function parseBopLine(line) {
   if (fields.stop === true) return { command: { stop: true } };
 
   const bpm = /** @type {number} */ (fields.bpm);
-  const depth = fields.depth === undefined ? BOP_DEFAULT_DEPTH : /** @type {number} */ (fields.depth);
-  const error = bpmError(bpm) ?? depthError(depth);
+  const amounts = {
+    depth: /** @type {number} */ (fields.depth ?? BOP_DEFAULT_DEPTH),
+    sway: /** @type {number} */ (fields.sway ?? 0),
+    drum: /** @type {number} */ (fields.drum ?? 0),
+  };
+  const error = bpmError(bpm) ?? amountsError(amounts);
   if (error) return { error };
   if (!isNumber(fields.beat_at)) return { error: "beat_at must be a time in ms" };
-  return { command: { stop: false, bpm, beatAt: fields.beat_at, depth } };
+  return { command: { stop: false, bpm, beatAt: fields.beat_at, ...amounts } };
 }
 
 /**
@@ -115,14 +142,18 @@ export function parseBopLine(line) {
  *   stop: boolean,
  *   bpm?: number,
  *   depth: number,
+ *   sway: number,
+ *   drum: number,
  *   nextBeat: number,
  *   error?: string,
  * }}
  */
 export function parseBopArgs(argv) {
   let stdin = false;
-  let depth = BOP_DEFAULT_DEPTH;
-  let nextBeat = 0;
+  /** @type {string | undefined} */
+  let numberError;
+  /** @type {Record<string, number>} */
+  const numbers = { "--depth": BOP_DEFAULT_DEPTH, "--sway": 0, "--drum": 0, "--next-beat-ms": 0 };
   /** @type {string[]} */
   const common = [];
 
@@ -134,21 +165,20 @@ export function parseBopArgs(argv) {
       stdin = true;
       continue;
     }
-    if (flag === "--depth" || flag === "--next-beat-ms") {
+    if (flag in numbers) {
       const raw = eq > 0 ? arg.slice(eq + 1) : argv[++i];
-      const value = raw === undefined || raw === "" ? Number.NaN : Number(raw);
-      if (Number.isNaN(value)) {
-        return { help: false, stdin, stop: false, depth, nextBeat, error: `${flag} requires a number` };
-      }
-      if (flag === "--depth") depth = value;
-      else nextBeat = value;
+      numbers[flag] = raw === undefined || raw === "" ? Number.NaN : Number(raw);
+      if (Number.isNaN(numbers[flag])) numberError ??= `${flag} requires a number`;
       continue;
     }
     common.push(arg);
   }
 
+  const amounts = { depth: numbers["--depth"], sway: numbers["--sway"], drum: numbers["--drum"] };
+  const nextBeat = numbers["--next-beat-ms"];
   const opts = parseCommonArgs(common);
-  const base = { help: opts.help, port: opts.port, stdin, stop: false, depth, nextBeat };
+  const base = { help: opts.help, port: opts.port, stdin, stop: false, ...amounts, nextBeat };
+  if (numberError) return { ...base, error: numberError };
   if (opts.error) return { ...base, error: opts.error };
   if (opts.help) return base;
   if (opts.url !== undefined || (opts.transport !== undefined && opts.transport !== "serial")) {
@@ -161,7 +191,7 @@ export function parseBopArgs(argv) {
   if (opts.rest.length !== 1) return { ...base, error: "bop needs <bpm>, stop or --stdin" };
 
   const bpm = Number(opts.rest[0]);
-  const error = bpmError(bpm) ?? depthError(depth);
+  const error = bpmError(bpm) ?? amountsError(amounts);
   if (error) return { ...base, error };
   if (!Number.isInteger(nextBeat) || nextBeat < 0 || nextBeat > 10000) {
     return { ...base, error: "--next-beat-ms must be a whole number 0-10000" };
@@ -188,6 +218,8 @@ export async function sendBop(command, send, now = Date.now) {
       bpm: command.bpm,
       next_beat_ms: nextBeatMs(command.beatAt, command.bpm, now()),
       depth: command.depth,
+      sway: command.sway,
+      drum: command.drum,
     });
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -284,6 +316,8 @@ export async function runBop(out, argv) {
         bpm: /** @type {number} */ (opts.bpm),
         beatAt: Date.now() + opts.nextBeat,
         depth: opts.depth,
+        sway: opts.sway,
+        drum: opts.drum,
       };
   const reply = await sendBop(command, send);
   if (reply.ok === false) {
