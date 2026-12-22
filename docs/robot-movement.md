@@ -22,6 +22,10 @@ Each desk is different, so the robot does not know where the user sits. The opti
 
 When it is set, `talking` rests on that pose and nods, drifts and sways around it, `listening` rests on it and adds a small neck cock and occasional head nods around it, and `attention` uses it as the rest pose for prep, audio cues and the waiting loop (same relative glances and nods, clamped to −1..1). When it is not set, `talking` and `listening` rest at head `1/7`, neck `0`, body `0`, and `attention` keeps head `6/35`, neck `0`, body `0`, as before. Other animations do not use it yet. The pose is relative to the saved servo min/max, so check it again after a servo calibration. Factory reset keeps it.
 
+## Head bop
+
+A host program can send the beat of the music on the computer over USB serial, and the head nods to it while the robot is idle (animation `none`) and awake. It moves the head only, between the idle pose and a point `depth` of the way to the head's lower limit, and never widens the saved range. Op and rules: [serial.md](serial.md#head-bop-bop-bopstop).
+
 ## Bench checks
 
 Command a single joint for bench checks:

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "animation.h"
+#include "animation/bop.h"
 #include "audio/wav_stream.h"
 #include "display/oled.h"
 #include "extensions/lcd1602/lcd1602.h"
@@ -26,7 +27,11 @@ void tickRobot() {
   // Read again: an animation applied this tick stamps its idle time after `now`.
   updateSleep(millis());
   updateRgb(now);
-  pollServoPoseSave();
+  // A bop moves the head for a whole song. Saving each pose on the way would
+  // wear the flash, so the save waits until the head is back at rest.
+  if (!bopMovedHead(now)) {
+    pollServoPoseSave();
+  }
   // Also needed from PlaySession::onPcm / serial play — main loop is blocked
   // for the whole streamed clip, so marquee + backlight fades stall otherwise.
   lcd1602Poll();

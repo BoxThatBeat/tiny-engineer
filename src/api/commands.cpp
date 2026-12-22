@@ -4,6 +4,8 @@
 #include <cstring>
 
 #include "animation.h"
+#include "animation/bop.h"
+#include "animation/bop_motion.h"
 #include "audio/audio.h"
 #include "display/oled.h"
 #include "events/hub.h"
@@ -157,6 +159,26 @@ ApiResult apiMoveServo(int index, float angle) {
 
   moveServoSmooth(index, angle);
   showIdleScreen();
+  return {true, 200, nullptr};
+}
+
+ApiResult apiBop(float bpm, int32_t nextBeatMs, float depth) {
+  if (!bop::validBpm(bpm)) {
+    return {false, 400, "invalid bpm"};
+  }
+  if (nextBeatMs < 0 || nextBeatMs > static_cast<int32_t>(bop::kMaxNextBeatMs)) {
+    return {false, 400, "invalid next_beat_ms"};
+  }
+  if (!bop::validDepth(depth)) {
+    return {false, 400, "invalid depth"};
+  }
+
+  bopRequest(bpm, static_cast<uint32_t>(nextBeatMs), depth);
+  return {true, 200, nullptr};
+}
+
+ApiResult apiBopStop() {
+  bopStop();
   return {true, 200, nullptr};
 }
 

@@ -6,6 +6,7 @@
 
 #include "animation/abort.h"
 #include "animation/attention.h"
+#include "animation/bop.h"
 #include "animation/dead.h"
 #include "animation/error.h"
 #include "animation/listening.h"
@@ -41,10 +42,31 @@ namespace {
 
 uint32_t g_noneStillSinceMs = 0;
 bool g_noneStillTracking = false;
+bool g_noneBopping = false;
+bool g_noneBopPoseSaved = false;
+
+// During a bop only the head works. The other joints go limp as in plain
+// idle, except one a voice cue holds.
+void releaseJointsBesideHead() {
+  if (!g_noneBopPoseSaved) {
+    // Once: the bop keeps the pose from being saved while the head moves.
+    flushServoPoseToNvs();
+    g_noneBopPoseSaved = true;
+  }
+
+  for (int i = 0; i < SERVO_COUNT; i++) {
+    if (i != SERVO_HEAD && !servoAt(i).cueHeld()) {
+      servoAt(i).releaseServoOutput();
+    }
+  }
+}
 
 void startNoneAt(uint32_t /*nowMs*/) {
   g_noneStillTracking = false;
   g_noneStillSinceMs = 0;
+  g_noneBopping = false;
+  g_noneBopPoseSaved = false;
+  bopOnIdleStart();
   anim::stopAnimServos();
   // Sleeping: keep chin-down (same pose wakeup starts from).
   if (isSleeping()) {
@@ -56,6 +78,7 @@ void startNoneAt(uint32_t /*nowMs*/) {
 }
 
 void updateNoneAt(uint32_t nowMs) {
+  const bool bopping = bopUpdateIdle(nowMs);
   updateAllServos();
 
   if (wifiProvisioningMode()) {
@@ -63,6 +86,15 @@ void updateNoneAt(uint32_t nowMs) {
     return;
   }
 
+  if (bopping != g_noneBopping) {
+    // A bop that starts or ends gives the joints the full hold time again,
+    // so the head is not cut off the moment it gets back to rest.
+    g_noneBopping = bopping;
+    g_noneBopPoseSaved = false;
+    g_noneStillTracking = false;
+  }
+
+  // A bop writes head positions, which does not count as a moving joint.
   if (anyServoMoving()) {
     g_noneStillTracking = false;
     return;
@@ -74,7 +106,13 @@ void updateNoneAt(uint32_t nowMs) {
     return;
   }
 
-  if (nowMs - g_noneStillSinceMs >= SERVO_PWM_RELEASE_DELAY_MS) {
+  if (nowMs - g_noneStillSinceMs < SERVO_PWM_RELEASE_DELAY_MS) {
+    return;
+  }
+
+  if (bopping) {
+    releaseJointsBesideHead();
+  } else {
     releaseAllServoOutputs();
   }
 }

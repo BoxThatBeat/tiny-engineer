@@ -246,6 +246,34 @@ void handleReq(uint16_t id, uint8_t ver, const uint8_t* payload, size_t payloadL
     return;
   }
 
+  if (strcmp(op, "bop") == 0) {
+    if (!req["bpm"].is<float>() || !req["next_beat_ms"].is<int32_t>() ||
+        !req["depth"].is<float>()) {
+      sendJsonRes(id, 400, "bpm, next_beat_ms and depth required", body);
+      return;
+    }
+    const ApiResult result = apiBop(
+      req["bpm"].as<float>(),
+      req["next_beat_ms"].as<int32_t>(),
+      req["depth"].as<float>()
+    );
+    if (!result.ok) {
+      sendJsonRes(id, result.code, result.error, body);
+      return;
+    }
+    body["bop"] = true;
+    body["animation"] = animationName(getAnimation());
+    sendJsonRes(id, 200, nullptr, body);
+    return;
+  }
+
+  if (strcmp(op, "bop.stop") == 0) {
+    const ApiResult result = apiBopStop();
+    body["bop"] = false;
+    sendJsonRes(id, result.code, result.error, body);
+    return;
+  }
+
   if (strcmp(op, "settings.get") == 0) {
     apiSettingsJson(body);
     sendJsonRes(id, 200, nullptr, body);

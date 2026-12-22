@@ -88,7 +88,7 @@ Before another program opens the USB serial device, run `tiny-engineer daemon re
 - **Busy:** long play holds a global busy lock; a second play (HTTP or serial) gets `busy`.
 - **Speaker:** if the speaker I2S driver failed to restart after the microphone, `play` returns `speaker failed` with status **503** and does not take the busy lock. HTTP `POST /play` uses the same error.
 
-Ops (JSON `op`): `ping`/`sync`, `servos_park`, `anim`, `anim.get`, `settings.get`/`settings.set`, `settings.wifi`, `actions.get`/`actions.set`/`actions.test`, `ext`, `test`, `servo`, `health`, `factory_reset`, `play` / `play_end`, plus stream data/credit/error frames.
+Ops (JSON `op`): `ping`/`sync`, `servos_park`, `anim`, `anim.get`, `settings.get`/`settings.set`, `settings.wifi`, `actions.get`/`actions.set`/`actions.test`, `ext`, `test`, `servo`, `bop`/`bop.stop`, `health`, `factory_reset`, `play` / `play_end`, plus stream data/credit/error frames.
 
 These ops share their fields, checks and error text with the HTTP routes of [api.md](api.md); a reply adds `ok` and the HTTP status as `code`:
 
@@ -104,6 +104,25 @@ These ops share their fields, checks and error text with the HTTP routes of [api
 | `health` | none | every health field | `GET /health` |
 
 `settings.set` refuses an unknown field (`unknown field <name>`) and, like HTTP outside the setup AP, the setup-only fields: `servo_mins` / `servo_maxs`, `rgb_order`, `oled_rotate_180` and a `link_mode` change. `settings.wifi` saves the list untested; it applies after a reboot and only matters in Wi‑Fi mode. The access token is write-only here as well: replies carry `access_token_set`.
+
+### Head bop (`bop`, `bop.stop`)
+
+Serial only: there is no HTTP route. A host program that follows the beat of the music on the computer sends `bop`, and the head nods to it: down on each beat, back at rest between beats.
+
+| Op | Request fields | Reply |
+| --- | --- | --- |
+| `bop` | `bpm` (number, 40–240), `next_beat_ms` (integer, 0–10000), `depth` (number, 0–1) | `bop`: `true`, `animation` |
+| `bop.stop` | none | `bop`: `false` |
+
+- A beat falls `next_beat_ms` after the request arrives, then every `60000 / bpm` ms.
+- `depth` is the share of the way from the idle head pose (mid) to the head's saved lower limit. `0.15` on a head calibrated 60°–120° is a 4.5° nod. A fast tempo gets a shallower nod than `depth` asks for, so the head stays under 90°/s.
+- The nod shows only while the animation is `none` (the panel calls it **Idle**) and the robot is awake. Every other animation keeps the head, and the nod comes back when the robot is idle again. `animation` in the reply says which one runs now.
+- The bop does not count as activity. `sleep_timeout` still puts the robot to sleep, and a sleeping robot does not nod.
+- Only the head servo works during a bop. The other joints go limp after 2 s, as on the plain idle pose.
+- The robot forgets a `bop` after **3 s**. Repeat it about once a second with the newest beat; the nod moves to a changed beat or tempo without a jump. `bop.stop`, or the 3 s without a request, fades the nod out in 400 ms.
+- Errors (code **400**): `bpm, next_beat_ms and depth required`, `invalid bpm`, `invalid next_beat_ms`, `invalid depth`. Firmware without the op answers **404** `unknown op`.
+
+CLI: `tiny-engineer bop <bpm> [--depth <0..1>] [--next-beat-ms <ms>]`, `tiny-engineer bop stop`, and `tiny-engineer bop --stdin` for a program that sends a beat every second. `--stdin` reads one JSON object per line, `{"bpm":120,"beat_at":1766354400123,"depth":0.15}` or `{"stop":true}`, and prints one reply line for each. `beat_at` is the wall-clock time of any beat in ms since the Unix epoch; the CLI turns it into `next_beat_ms` at the moment it sends.
 
 One reply fits one frame (2048 bytes of JSON). A reply that does not fit answers `response too large` with code **500**.
 
