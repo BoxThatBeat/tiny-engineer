@@ -2,22 +2,25 @@
 
 #include <cstdint>
 
-// Head bop to music. A host program follows the beat of what is playing and
-// sends it with the serial `bop` op. The bop shows only on the idle pose
-// (animation `none`) of an awake robot: every other animation keeps the head,
-// and the bop does not count as activity, so the robot still falls asleep.
+#include "animation/bop_motion.h"
 
-// A beat falls `nextBeatMs` from now, then every 60000 / bpm ms. `depth` 0..1
-// is the share of the way from the rest pose to the head's lower limit. The
-// caller checks the values (bop::validBpm, bop::validDepth).
-void bopRequest(float bpm, uint32_t nextBeatMs, float depth);
+// Bop to music. A host program follows the beat of what is playing and sends
+// it with the serial `bop` op. The head nods to it; the request can add a
+// neck sway or drumming hands. The bop shows only on the idle pose (animation
+// `none`) of an awake robot: every other animation keeps the joints, and the
+// bop does not count as activity, so the robot still falls asleep.
+
+// The caller checks the values (bop::validBpm, bop::validAmount).
+void bopRequest(const bop::Beat& beat);
 // Fades the bop out.
 void bopStop();
 
-// The idle animation started: the head is going back to rest.
+// The idle animation started: the joints are going back to rest.
 void bopOnIdleStart();
 // Called by the idle animation on every pass. True while the bop moves the
-// head, false when idle should behave as it does without a bop.
+// robot, false when idle should behave as it does without a bop.
 bool bopUpdateIdle(uint32_t nowMs);
-// True when the bop moved the head a moment ago.
+// True when the bop moved the robot a moment ago.
 bool bopMovedHead(uint32_t nowMs);
+// True for a joint the bop is moving now. The others can go limp.
+bool bopDrivesJoint(int index);

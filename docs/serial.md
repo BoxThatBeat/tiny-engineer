@@ -107,22 +107,25 @@ These ops share their fields, checks and error text with the HTTP routes of [api
 
 ### Head bop (`bop`, `bop.stop`)
 
-Serial only: there is no HTTP route. A host program that follows the beat of the music on the computer sends `bop`, and the head nods to it: down on each beat, back at rest between beats.
+Serial only: there is no HTTP route. A host program that follows the beat of the music on the computer sends `bop`, and the head nods to it: down on each beat, back at rest between beats. The request can add a neck sway or drumming hands.
 
 | Op | Request fields | Reply |
 | --- | --- | --- |
-| `bop` | `bpm` (number, 40–240), `next_beat_ms` (integer, 0–10000), `depth` (number, 0–1) | `bop`: `true`, `animation` |
+| `bop` | `bpm` (number, 40–240), `next_beat_ms` (integer, 0–10000), `depth` (number, 0–1), optional `sway` (number, 0–1) and `drum` (number, 0–1) | `bop`: `true`, `animation` |
 | `bop.stop` | none | `bop`: `false` |
 
 - A beat falls `next_beat_ms` after the request arrives, then every `60000 / bpm` ms.
-- `depth` is the share of the way from the idle head pose (mid) to the head's saved lower limit. `0.15` on a head calibrated 60°–120° is a 4.5° nod. A fast tempo gets a shallower nod than `depth` asks for, so the head stays under 90°/s.
-- The nod shows only while the animation is `none` (the panel calls it **Idle**) and the robot is awake. Every other animation keeps the head, and the nod comes back when the robot is idle again. `animation` in the reply says which one runs now.
-- The bop does not count as activity. `sleep_timeout` still puts the robot to sleep, and a sleeping robot does not nod.
-- Only the head servo works during a bop. The other joints go limp after 2 s, as on the plain idle pose.
-- The robot forgets a `bop` after **3 s**. Repeat it about once a second with the newest beat; the nod moves to a changed beat or tempo without a jump. `bop.stop`, or the 3 s without a request, fades the nod out in 400 ms.
-- Errors (code **400**): `bpm, next_beat_ms and depth required`, `invalid bpm`, `invalid next_beat_ms`, `invalid depth`. Firmware without the op answers **404** `unknown op`.
+- `depth` is the share of the way from the idle head pose (mid) to the head's saved lower limit. `0.15` on a head calibrated 60°–120° is a 4.5° nod.
+- `sway` above `0` adds a neck turn under the nod: one side (towards the neck's max) on a beat, the middle on the next, the other side, the middle again, in one smooth move over four beats. It is the share of the way from the middle to the neck's saved limit, on each side. Left out or `0`: the neck is not moved.
+- `drum` above `0` adds drumming: the hands rest on the desk as on the idle pose, and take turns, one hit per beat. A hand lifts through the beat before its own and lands on it; the left hand lands on one beat, the right hand on the next. It is the share of the hand's whole saved range that it lifts. Left out or `0`: the hands are not moved.
+- A fast tempo gets smaller motions than the fields ask for, so every joint stays under 90°/s.
+- The bop shows only while the animation is `none` (the panel calls it **Idle**) and the robot is awake. Every other animation keeps the joints, and the bop comes back when the robot is idle again. `animation` in the reply says which one runs now.
+- The bop does not count as activity. `sleep_timeout` still puts the robot to sleep, and a sleeping robot does not bop.
+- Only the joints of the bop work: the head, the neck with `sway`, the hands with `drum`. The other joints go limp after 2 s, as on the plain idle pose.
+- The robot forgets a `bop` after **3 s**. Repeat it about once a second with the newest beat; the bop moves to a changed beat or tempo without a jump. A `sway` or `drum` that changes between requests glides to its new value. `bop.stop`, or the 3 s without a request, fades the bop out in 400 ms.
+- Errors (code **400**): `bpm, next_beat_ms and depth required`, `sway and drum must be numbers`, `invalid bpm`, `invalid next_beat_ms`, `invalid depth`, `invalid sway`, `invalid drum`. Firmware without the op answers **404** `unknown op`.
 
-CLI: `tiny-engineer bop <bpm> [--depth <0..1>] [--next-beat-ms <ms>]`, `tiny-engineer bop stop`, and `tiny-engineer bop --stdin` for a program that sends a beat every second. `--stdin` reads one JSON object per line, `{"bpm":120,"beat_at":1766354400123,"depth":0.15}` or `{"stop":true}`, and prints one reply line for each. `beat_at` is the wall-clock time of any beat in ms since the Unix epoch; the CLI turns it into `next_beat_ms` at the moment it sends.
+CLI: `tiny-engineer bop <bpm> [--depth <0..1>] [--sway <0..1>] [--drum <0..1>] [--next-beat-ms <ms>]`, `tiny-engineer bop stop`, and `tiny-engineer bop --stdin` for a program that sends a beat every second. `--stdin` reads one JSON object per line, `{"bpm":120,"beat_at":1766354400123,"depth":0.15,"sway":0.25}` or `{"stop":true}`, and prints one reply line for each. `beat_at` is the wall-clock time of any beat in ms since the Unix epoch; the CLI turns it into `next_beat_ms` at the moment it sends. `depth`, `sway` and `drum` are optional on a line.
 
 One reply fits one frame (2048 bytes of JSON). A reply that does not fit answers `response too large` with code **500**.
 

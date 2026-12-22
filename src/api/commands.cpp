@@ -5,7 +5,6 @@
 
 #include "animation.h"
 #include "animation/bop.h"
-#include "animation/bop_motion.h"
 #include "audio/audio.h"
 #include "display/oled.h"
 #include "events/hub.h"
@@ -162,18 +161,26 @@ ApiResult apiMoveServo(int index, float angle) {
   return {true, 200, nullptr};
 }
 
-ApiResult apiBop(float bpm, int32_t nextBeatMs, float depth) {
-  if (!bop::validBpm(bpm)) {
+ApiResult apiBop(const bop::Beat& beat, int32_t nextBeatMs) {
+  if (!bop::validBpm(beat.bpm)) {
     return {false, 400, "invalid bpm"};
   }
   if (nextBeatMs < 0 || nextBeatMs > static_cast<int32_t>(bop::kMaxNextBeatMs)) {
     return {false, 400, "invalid next_beat_ms"};
   }
-  if (!bop::validDepth(depth)) {
+  if (!bop::validAmount(beat.depth)) {
     return {false, 400, "invalid depth"};
   }
+  if (!bop::validAmount(beat.sway)) {
+    return {false, 400, "invalid sway"};
+  }
+  if (!bop::validAmount(beat.drum)) {
+    return {false, 400, "invalid drum"};
+  }
 
-  bopRequest(bpm, static_cast<uint32_t>(nextBeatMs), depth);
+  bop::Beat checked = beat;
+  checked.nextBeatMs = static_cast<uint32_t>(nextBeatMs);
+  bopRequest(checked);
   return {true, 200, nullptr};
 }
 

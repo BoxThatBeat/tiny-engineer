@@ -252,11 +252,18 @@ void handleReq(uint16_t id, uint8_t ver, const uint8_t* payload, size_t payloadL
       sendJsonRes(id, 400, "bpm, next_beat_ms and depth required", body);
       return;
     }
-    const ApiResult result = apiBop(
-      req["bpm"].as<float>(),
-      req["next_beat_ms"].as<int32_t>(),
-      req["depth"].as<float>()
-    );
+    // sway and drum are optional: without them the bop is a nod only.
+    if ((!req["sway"].isNull() && !req["sway"].is<float>()) ||
+        (!req["drum"].isNull() && !req["drum"].is<float>())) {
+      sendJsonRes(id, 400, "sway and drum must be numbers", body);
+      return;
+    }
+    bop::Beat beat;
+    beat.bpm = req["bpm"].as<float>();
+    beat.depth = req["depth"].as<float>();
+    beat.sway = req["sway"] | 0.0f;
+    beat.drum = req["drum"] | 0.0f;
+    const ApiResult result = apiBop(beat, req["next_beat_ms"].as<int32_t>());
     if (!result.ok) {
       sendJsonRes(id, result.code, result.error, body);
       return;

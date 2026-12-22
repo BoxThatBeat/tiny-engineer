@@ -24,7 +24,7 @@ When it is set, `talking` rests on that pose and nods, drifts and sways around i
 
 ## Head bop
 
-A host program can send the beat of the music on the computer over USB serial, and the head nods to it while the robot is idle (animation `none`) and awake. It moves the head only, between the idle pose and a point `depth` of the way to the head's lower limit, and never widens the saved range. Op and rules: [serial.md](serial.md#head-bop-bop-bopstop).
+A host program can send the beat of the music on the computer over USB serial, and the robot bops to it while it is idle (animation `none`) and awake. The head nods between the idle pose and a point `depth` of the way to its lower limit. The request can add a neck sway (`sway`, to each side of the middle) or drumming hands (`drum`, each hand lifts off the desk in turn). Every motion stays inside the saved ranges and never widens them. Op and rules: [serial.md](serial.md#head-bop-bop-bopstop).
 
 ## Bench checks
 

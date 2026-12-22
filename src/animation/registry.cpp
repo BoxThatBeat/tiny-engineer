@@ -45,17 +45,17 @@ bool g_noneStillTracking = false;
 bool g_noneBopping = false;
 bool g_noneBopPoseSaved = false;
 
-// During a bop only the head works. The other joints go limp as in plain
+// During a bop only the joints it moves work. The others go limp as in plain
 // idle, except one a voice cue holds.
-void releaseJointsBesideHead() {
+void releaseJointsOutsideBop() {
   if (!g_noneBopPoseSaved) {
-    // Once: the bop keeps the pose from being saved while the head moves.
+    // Once: the bop keeps the pose from being saved while it moves.
     flushServoPoseToNvs();
     g_noneBopPoseSaved = true;
   }
 
   for (int i = 0; i < SERVO_COUNT; i++) {
-    if (i != SERVO_HEAD && !servoAt(i).cueHeld()) {
+    if (!bopDrivesJoint(i) && !servoAt(i).cueHeld()) {
       servoAt(i).releaseServoOutput();
     }
   }
@@ -94,7 +94,7 @@ void updateNoneAt(uint32_t nowMs) {
     g_noneStillTracking = false;
   }
 
-  // A bop writes head positions, which does not count as a moving joint.
+  // A bop writes joint positions, which does not count as a moving joint.
   if (anyServoMoving()) {
     g_noneStillTracking = false;
     return;
@@ -111,7 +111,7 @@ void updateNoneAt(uint32_t nowMs) {
   }
 
   if (bopping) {
-    releaseJointsBesideHead();
+    releaseJointsOutsideBop();
   } else {
     releaseAllServoOutputs();
   }
